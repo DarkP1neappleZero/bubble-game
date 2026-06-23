@@ -1,0 +1,151 @@
+import pgzrun
+import random
+import math
+
+#КОНСТАНТЫ
+TITLE = 'Тык-тык' #Название игры
+WIDTH = 800 #Ширина экрана
+HEIGHT = 600 #Высота экрана
+BACKGROUND_COLOR = (20, 30, 40) #Цвет фона
+TEXT_COLOR = (220, 220, 220) #Цвет основного текста
+SECONDARY_TEXT_COLOR = (200, 200, 200) #Цвет второстепенного текста
+HINT_TEXT_COLOR = (180, 180, 200) #Цвет подсказок
+HELP_TEXT_COLOR = (160, 160, 180) #Цвет текста управления
+MIN_SPEED = 1.0 #Минимальная скорость кружков
+MAX_SPEED = 3.0 #Максимальная скорость кружков
+MIN_CIRCLES = 3 #Мин. кружков при старте
+MAX_CIRCLES = 7 #Макс. кружков при старте
+MAX_SCORE = 25 #Шариков для победы
+
+#КЛАСС CIRCLE
+class Circle:
+    def __init__(self): #Конструктор
+        self.radius = random.randint(15, 35) #Радиус
+        self.color = (random.randint(100, 255), random.randint(100, 255), random.randint(100, 255)) #Цвет RGB
+        self.x = random.randint(self.radius, WIDTH - self.radius) #Координата X
+        self.y = random.randint(self.radius, HEIGHT - self.radius) #Координата Y
+        speed = random.uniform(MIN_SPEED, MAX_SPEED) #Скорость
+        angle = random.uniform(0, 2 * math.pi) #Направление
+        self.dx = math.cos(angle) * speed #Скорость по X
+        self.dy = math.sin(angle) * speed #Скорость по Y
+        self.is_popping = False #Флаг лопания
+        self.pop_progress = 0.0 #Прогресс анимации
+        self.pop_speed = 0.2 #Скорость анимации
+
+    def move(self, multiplier): #Движение и отскок
+        if self.is_popping: #Если лопается - не двигается
+            return
+        self.x += self.dx * multiplier
+        self.y += self.dy * multiplier
+        if self.x - self.radius < 0: #Отскок от левой стенки
+            self.x = self.radius
+            self.dx = -self.dx
+        if self.x + self.radius > WIDTH: #Отскок от правой стенки
+            self.x = WIDTH - self.radius
+            self.dx = -self.dx
+        if self.y - self.radius < 0: #Отскок от верхней стенки
+            self.y = self.radius
+            self.dy = -self.dy
+        if self.y + self.radius > HEIGHT: #Отскок от нижней стенки
+            self.y = HEIGHT - self.radius
+            self.dy = -self.dy
+
+    def update(self): #Обновление анимации лопания
+        if not self.is_popping:
+            return False
+        self.pop_progress += self.pop_speed
+        return self.pop_progress >= 1 #True когда анимация завершена
+
+    def draw(self): #Отрисовка кружка
+        if not self.is_popping:
+            screen.draw.filled_circle((self.x, self.y), self.radius, self.color)
+            screen.draw.circle((self.x, self.y), self.radius, (255, 255, 255))
+            return
+        r = int(self.radius * (1 - self.pop_progress)) #Уменьшаем радиус
+        if r < 1:
+            r = 1
+        screen.draw.filled_circle((self.x, self.y), r, self.color)
+
+    def is_clicked(self, pos): #Проверка клика по кружку
+        d = math.sqrt((self.x - pos[0])**2 + (self.y - pos[1])**2) #Расстояние до центра
+        return d <= self.radius
+
+#КЛАСС GAME
+class Game:
+    def __init__(self): #Конструктор
+        self.game_over = False
+        self.setup_game()
+
+    def setup_game(self): #Сброс игры
+        self.circles = []
+        self.score = 0
+        self.speed_multiplier = 1.0
+        self.game_over = False
+        count = random.randint(MIN_CIRCLES, MAX_CIRCLES) #От 3 до 7 кружков
+        for _ in range(count):
+            self.circles.append(self.spawn_circle())
+
+    def spawn_circle(self): #Создание кружка
+        return Circle()
+
+    def handle_click(self, pos): #Обработка клика
+        if self.game_over:
+            return
+        for circle in self.circles:
+            if circle.is_clicked(pos):
+                circle.is_popping = True #Запускаем лопание
+                self.score += 1
+                self.speed_multiplier = 1 + self.score * 0.1
+                if self.score >= MAX_SCORE: #Проверка победы
+                    self.game_over = True
+                break
+
+    def update(self): #Обновление игры каждый кадр
+        if self.game_over:
+            return
+        new_circles = []
+        popped = 0
+        for c in self.circles:
+            if c.update(): #Если анимация завершена
+                popped += 1
+            else:
+                new_circles.append(c)
+        self.circles = new_circles
+        for _ in range(popped): #Создаём новые кружки
+            self.circles.append(self.spawn_circle())
+        for c in self.circles: #Двигаем все кружки
+            c.move(self.speed_multiplier)
+
+    def draw(self): #Отрисовка игры
+        screen.fill(BACKGROUND_COLOR)
+        for c in self.circles:
+            c.draw()
+        if self.game_over: #Экран победы
+            screen.draw.text('Ты победил!', center=(WIDTH // 2, HEIGHT // 2), fontsize=100, color=(255, 215, 0))
+            screen.draw.text('Нажми R для новой игры', center=(WIDTH // 2, HEIGHT // 2 + 70), fontsize=30, color=(200, 200, 200))
+        else: #Игровой интерфейс
+            screen.draw.text(f'Счет: {self.score}/{MAX_SCORE}', topleft=(20, 20), fontsize=30, color=TEXT_COLOR)
+            screen.draw.text(f'Скорость: {self.speed_multiplier:.1f}', topright=(WIDTH - 20, 20), fontsize=30, color=SECONDARY_TEXT_COLOR)
+            screen.draw.text('Нажимай левой кнопкой мыши на шарики, чтобы лопать их', center=(WIDTH // 2, HEIGHT - 40), fontsize=24, color=HINT_TEXT_COLOR)
+            screen.draw.text('R - новая игра | ESC - выход', center=(WIDTH // 2, HEIGHT - 15), fontsize=20, color=HELP_TEXT_COLOR)
+
+#ХУКИ PYGAME ZERO
+game = Game()
+
+def update(): #Обновление
+    game.update()
+
+def draw(): #Отрисовка
+    game.draw()
+
+def on_mouse_down(pos, button): #Клик мышью
+    if button == mouse.LEFT:
+        game.handle_click(pos)
+
+def on_key_down(key): #Нажатие клавиши
+    if key == keys.R:
+        game.setup_game()
+    elif key == keys.ESCAPE:
+        exit()
+
+pgzrun.go() #Запуск
